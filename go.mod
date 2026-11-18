@@ -1,6 +1,6 @@
 module github.com/Bush2021/chrome_update
 
-go 1.27.3
+go 1.27.0
 
 require (
 	github.com/404Setup/go-zucchini v1.0.0
