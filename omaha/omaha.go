@@ -100,7 +100,10 @@ type Request struct {
 	// Accept lists the operations the client can perform; nil accepts
 	// download, xz and crx3. Pipelines that need others are left out.
 	Accept []string
-	// Background marks a check the user did not ask for.
+	// Background marks a check the user did not ask for. Only the
+	// interactivity header says so: without installsource "ondemand" the
+	// server puts each request in a random rollout cohort, so a client
+	// that keeps no cohort would get early-stable builds by chance.
 	Background bool
 }
 
@@ -271,9 +274,6 @@ func (r Request) body() ([]byte, error) {
 		Enabled:       true,
 		InstallSource: "ondemand",
 		Version:       r.Version,
-	}
-	if r.Background {
-		a.InstallSource = ""
 	}
 	if r.Version == "" {
 		a.Version = "0.0.0.0"

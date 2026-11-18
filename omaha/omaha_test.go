@@ -151,6 +151,9 @@ func TestRequestBody(t *testing.T) {
 			t.Errorf("body lacks %s: %s", want, b)
 		}
 	}
+	if b, _ := (Request{Channel: Stable, Arch: "x64", Version: "155.0.8059.85", Background: true}).body(); !strings.Contains(string(b), `"installsource":"ondemand"`) {
+		t.Errorf("a background check is not on demand: %s", b)
+	}
 }
 
 func TestCheckAgainstAServer(t *testing.T) {
