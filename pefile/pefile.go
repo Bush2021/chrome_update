@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"unicode/utf16"
 )
@@ -100,7 +101,7 @@ func Resources(r io.ReaderAt, f *pe.File) ([]Resource, error) {
 		}
 		for i := range entries {
 			e := off + 16 + i*8
-			p := append(path[:len(path):len(path)], name(u32(e)))
+			p := append(slices.Clip(path), name(u32(e)))
 			data := u32(e + 4)
 			if readErr != nil {
 				return readErr
@@ -174,8 +175,9 @@ type node struct {
 
 func align4(n int) int { return (n + 3) &^ 3 }
 
-// parseNode reads the block at the start of b (offsets aligned relative to
-// the start of the resource, which b's start is).
+// parseNode reads the block at start of b, the resource up to where the block
+// around this one ends. Past that the blocks are read again from there, and a
+// damaged resource could have each one double the work.
 func parseNode(b []byte, start int) (node, int, error) {
 	if len(b)-start < 6 {
 		return node{}, 0, errors.New("truncated version block")
@@ -183,10 +185,10 @@ func parseNode(b []byte, start int) (node, int, error) {
 	length := int(binary.LittleEndian.Uint16(b[start:]))
 	valueLen := int(binary.LittleEndian.Uint16(b[start+2:]))
 	isText := binary.LittleEndian.Uint16(b[start+4:]) == 1
-	end := start + length
-	if length < 6 || end > len(b) {
+	if length < 6 {
 		return node{}, 0, errors.New("bad version block length")
 	}
+	end := min(start+length, len(b))
 	i := start + 6
 	var key []uint16
 	for ; i+1 < end; i += 2 {
@@ -212,8 +214,8 @@ func parseNode(b []byte, start int) (node, int, error) {
 		}
 		i = align4(i + size)
 	}
-	for i < end {
-		child, next, err := parseNode(b, i)
+	for i+6 <= end {
+		child, next, err := parseNode(b[:end], i)
 		if err != nil {
 			return node{}, 0, err
 		}
@@ -236,6 +238,9 @@ func utf16String(b []byte) string {
 }
 
 func parseVersionInfo(b []byte) (*VersionInfo, error) {
+	if len(b) >= 2 && int(binary.LittleEndian.Uint16(b)) > len(b) {
+		return nil, errors.New("truncated version resource")
+	}
 	root, _, err := parseNode(b, 0)
 	if err != nil {
 		return nil, err

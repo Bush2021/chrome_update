@@ -3,10 +3,12 @@ package pefile
 import (
 	"bytes"
 	"debug/pe"
+	"encoding/binary"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Bush2021/chrome_update/pefile/pefiletest"
 )
@@ -63,6 +65,28 @@ func TestResources(t *testing.T) {
 	}
 	if _, ok := Find(rs, TypeVersion, "#1"); !ok {
 		t.Fatalf("no version resource in %+v", rs)
+	}
+}
+
+// Each block of this one runs past the end of the block around it.
+func TestParseVersionInfoTakesLinearTime(t *testing.T) {
+	b := make([]byte, 1600)
+	for i := range len(b) / 4 {
+		length := []uint16{32, 28, 16}[i%3]
+		if len(b)-4*i < 48 {
+			length = 8
+		}
+		binary.LittleEndian.PutUint16(b[4*i:], length)
+	}
+	done := make(chan struct{})
+	go func() {
+		parseVersionInfo(b)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("still parsing 1600 bytes after 10 s")
 	}
 }
 
