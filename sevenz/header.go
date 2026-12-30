@@ -205,7 +205,7 @@ func (p *parser) streamsInfo() *streams {
 	if id == idSubStreamsInfo {
 		p.subStreamsInfo(s)
 		id = p.byte()
-	} else {
+	} else if p.err == nil {
 		for i := range s.folders {
 			f := &s.folders[i]
 			s.subs = append(s.subs, substream{i, f.size(), f.crc, f.hasCRC})
@@ -405,6 +405,9 @@ func (p *parser) subStreamsInfo(s *streams) {
 				return
 			}
 			n := p.size()
+			if p.err != nil {
+				return
+			}
 			sum += n
 			if n < 0 || sum > f.size() {
 				p.fail("substreams exceed their folder")

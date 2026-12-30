@@ -324,6 +324,46 @@ func TestErrors(t *testing.T) {
 	}
 }
 
+// The folders here claim far more files than the header has sizes for.
+func TestSubstreamsWithoutSizes(t *testing.T) {
+	const folders = 100
+	b := []byte{idUnpackInfo, idFolder, folders, 0}
+	b = append(b, bytes.Repeat([]byte{1, 1, methodCopy}, folders)...)
+	b = append(b, idCodersUnpackSize)
+	b = append(b, make([]byte, folders)...)
+	b = append(b, idEnd, idSubStreamsInfo, idNumUnpackStream)
+	b = append(b, bytes.Repeat([]byte{100}, folders)...)
+	b = append(b, idSize)
+	b = append(b, make([]byte, 100)...)
+	p := parser{b: b}
+	if s := p.streamsInfo(); p.err == nil || len(s.subs) > len(b) {
+		t.Errorf("%d files from a header of %d bytes, %v", len(s.subs), len(b), p.err)
+	}
+}
+
+func TestFolderWithoutCoders(t *testing.T) {
+	p := parser{b: []byte{idUnpackInfo, idFolder, 1, 0, 0}}
+	if p.streamsInfo(); p.err == nil {
+		t.Error("read a folder of no coders")
+	}
+}
+
+// FuzzHeader reaches further into the parser than FuzzReader, which spends its
+// time on decoding.
+func FuzzHeader(f *testing.F) {
+	f.Add([]byte{idMainStreamsInfo, idPackInfo, 0, 1, idSize, 3, idEnd,
+		idUnpackInfo, idFolder, 1, 0, 1, 1, methodCopy, idCodersUnpackSize, 3, idEnd,
+		idSubStreamsInfo, idNumUnpackStream, 2, idSize, 1, idEnd, idEnd,
+		idFilesInfo, 2, idName, 9, 0, 'a', 0, 0, 0, 'b', 0, 0, 0, idEnd, idEnd})
+	f.Fuzz(func(t *testing.T, b []byte) {
+		p := parser{b: b}
+		s, files := p.header()
+		if p.err == nil {
+			new(Reader).setFiles(s, files)
+		}
+	})
+}
+
 func FuzzReader(f *testing.F) {
 	src := tree(f, true)
 	for _, args := range [][]string{{"-mx0"}, {"-m0=LZMA2"}, {"-m0=BCJ2", "-m1=LZMA", "-m2=LZMA", "-m3=LZMA", "-mb0:1", "-mb0s1:2", "-mb0s2:3"}, {"-m0=ARM64", "-m1=LZMA2", "-mhc=off"}} {
